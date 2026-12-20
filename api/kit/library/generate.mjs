@@ -13,7 +13,7 @@
  * Outputs implemented: project contract, architecture, system design, development standards and prompts.
  */
 
-export const KIT_VERSION = '1.3.0';
+export const KIT_VERSION = '1.4.0';
 export const OUTPUTS = ['PROJECT_CONTRACT.md', 'ARCHITECTURE.md', 'SYSTEM_DESIGN.md', 'DEVELOPMENT_STANDARDS.md', 'MASTER_PROMPT.md', 'PROMPTS/'];
 export const TYPES = { 'web-app': 'Full-stack (Frontend + Backend)', frontend: 'Frontend only', api: 'Backend only' };
 /** Business category of the project (shown as "Category"). Port groups A1/A2/A3 stay internal and optional. */
@@ -26,7 +26,7 @@ export const PURPOSES = { commercial: 'Commercial / Business', internal: 'Intern
 const CATEGORY = { 1: 'A1 Main Apps', 2: 'A2 APIs (no UI)', 3: 'A3 Applications' };
 const LEVELS = ['supported', 'allowed', 'warn', 'unsupported'];
 const LAYERS = [['language', 'Language'], ['frontend', 'Frontend'], ['css', 'CSS'], ['backend', 'Backend'], ['orm', 'ORM'], ['database', 'Database']];
-const ROLES = ['ADMIN', 'STAFF', 'USER'];
+const ROLES = ['ADMIN', 'MEMBER'];
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const coreTools = (c, compat) => compat.alwaysInclude.filter((id) => id !== 'core-rules' && (c.project.type !== 'frontend' || !['bcryptjs', 'jsonwebtoken'].includes(id)));
 
@@ -142,6 +142,27 @@ export function validateConfig(c, lib) {
       req(typeof r.reason === 'string' && r.reason.trim(), `\`customRules[${i}]\` changes ${id}: a Fixed Rule cannot be changed silently, give a \`reason\`.`);
     }
   }
+  const directPorts = new Map();
+  if (p.ports !== undefined && p.ports !== null) {
+    req(typeof p.ports === 'object' && !Array.isArray(p.ports), '`project.ports` must be an object with optional api, ui, db ports.');
+    if (typeof p.ports === 'object' && !Array.isArray(p.ports)) {
+      for (const layer of ['api', 'ui', 'db']) {
+        const raw = p.ports[layer];
+        if (raw === undefined || raw === null || String(raw).trim() === '') continue;
+        const val = String(raw).trim();
+        if ((p.type === 'api' && layer === 'ui') || (p.type === 'frontend' && layer !== 'ui')) {
+          e.push(`\`project.ports.${layer}\` does not apply to a ${p.type} project.`);
+          continue;
+        }
+        if (!/^\d{1,5}$/.test(val) || Number(val) < 1 || Number(val) > 65535) {
+          e.push(`\`project.ports.${layer}\` must be a port number from 1 to 65535.`);
+          continue;
+        }
+        directPorts.set(layer, val);
+      }
+      if (new Set(directPorts.values()).size !== directPorts.size) e.push('`project.ports` API, UI and DB ports must be distinct.');
+    }
+  }
   const portEntries = (c.customRules ?? []).filter((r) => r?.overrides?.includes('FR-015'))
     .flatMap((r) => String(r.text ?? '').split(/\r?\n/).map((line) => line.trim()).filter((line) => /^(API|UI|DB)\s*:/i.test(line)));
   const customPorts = new Map();
@@ -254,6 +275,16 @@ function buildContext(c, lib, st, rules, level, problems) {
   const ports = portGroupAssigned
     ? { api: `3${p.category}${nn}`, ui: hasUi ? `5${p.category}${nn}` : null, db: `2${p.category}${nn}` }
     : { api: '3CNN', ui: hasUi ? '5CNN' : null, db: '2CNN' };
+  let directPortAssigned = false;
+  if (p.ports && typeof p.ports === 'object') {
+    for (const layer of ['api', 'ui', 'db']) {
+      const raw = p.ports[layer];
+      if (raw !== undefined && raw !== null && /^\d{1,5}$/.test(String(raw).trim())) {
+        ports[layer] = String(raw).trim();
+        directPortAssigned = true;
+      }
+    }
+  }
   let customPortAssigned = false;
   for (const r of c.customRules ?? []) if (r.overrides?.includes('FR-015')) {
     for (const line of r.text.split(/\r?\n/)) {
@@ -263,7 +294,9 @@ function buildContext(c, lib, st, rules, level, problems) {
   }
   const applicablePorts = p.type === 'frontend' ? ['ui'] : ['api', 'db', ...(hasUi ? ['ui'] : [])];
   const portsAssigned = applicablePorts.every((layer) => /^\d+$/.test(ports[layer]));
-  const portGroupLabel = portGroupAssigned ? `${CATEGORY[p.category]}, NN ${nn}${customPortAssigned ? ' (FR-015 override)' : ''}` : portsAssigned ? 'Custom ports (FR-015 override)' : 'Choose available local ports using docs/PORTS.md';
+  const portGroupLabel = portGroupAssigned
+    ? `${CATEGORY[p.category]}, NN ${nn}${customPortAssigned ? ' (FR-015 override)' : directPortAssigned ? ' (Project Information)' : ''}`
+    : portsAssigned ? (customPortAssigned ? 'Custom ports (FR-015 override)' : 'Assigned in Project Information') : 'Choose available local ports using docs/PORTS.md';
   const sub = (t) => t.replace(/3CNN/g, ports.api).replace(/2CNN/g, ports.db).replace(/5CNN/g, ports.ui ?? '5CNN');
   const docIds = [...new Set(['core-rules', ...st.ids, ...(st.combo ? [st.combo.id] : [])])];
   const order = [s.language, s.backend, s.orm, s.database, ...(st.combo ? [st.combo.id] : []), s.frontend, s.css, ...coreTools(c, compat), ...st.tools].filter(Boolean);
@@ -275,7 +308,7 @@ function buildContext(c, lib, st, rules, level, problems) {
   const applies = (id, line) => !others.some((o) => o.cat !== docs[id]?.fm.category && o.names.some((n) => line.includes(n)));
   const keep = (id, text) => text.split('\n').filter((l) => !/^\s*- /.test(l) || applies(id, l)).join('\n');
   const features = (p.features ?? []).map((f) => ({ ...f, slug: f.resource ?? f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }));
-  const access = (f) => ({ read: f.access?.read ?? ROLES, write: f.access?.write ?? ['ADMIN', 'STAFF'] });
+  const access = (f) => ({ read: f.access?.read ?? ROLES, write: f.access?.write ?? ['ADMIN'] });
 
   const header = (file) => `<!-- Generated by Lighthouse from lighthouse.config.json (${hash}). Regenerate instead of editing by hand. -->\n> **${p.name}** · ${file} · generated ${c.generatedOn} · config \`${hash}\` · compatibility **${level.toUpperCase()}**`;
 
@@ -290,11 +323,29 @@ function buildContext(c, lib, st, rules, level, problems) {
 
   const envApi = sub(lib.kitTemplates['env.example']).replace(/3101/g, ports.api).replace(/5101/g, ports.ui ?? ports.api).replace(/2101/g, ports.db)
     .replace('# APP_NAME=Example App', `APP_NAME=${p.name}`).replace('# APP_TYPE=EXAMPLE', '# APP_TYPE=').trim();
-  // The kit env example is PostgreSQL: other databases take the URL form of their own library document.
+  // The base env example is PostgreSQL 17 / Neon: other databases use their own URL form without DIRECT_URL / SKIP_DB_CREATE.
   const dbUrl = s.database !== 'postgresql' && docs[s.database] ? section(docs[s.database].text, 8).match(/DATABASE_URL=[^`\s]+/)?.[0] : null;
-  const envApiFinal = dbUrl ? envApi.replace(/^DATABASE_URL=.*$/m, sub(dbUrl)) : envApi;
-  const uiVar = s.frontend === 'nextjs' ? 'NEXT_PUBLIC_API_URL' : 'VITE_API_URL';
-  const envUi = hasUi ? `UI environment example (\`${s.frontend === 'nextjs' ? '.env.local' : '.env'}\`):\n\`\`\`dotenv\n${uiVar}=http://localhost:${ports.api}/api\n\`\`\`` : 'No UI (backend-only scope).';
+  const envApiFinal = dbUrl
+    ? envApi
+      .replace(/^# --- Database.*$/m, `# --- Database (${name(s.database)}) ---`)
+      .replace(/^# Runtime \(on Neon.*\n/m, '')
+      .replace(/^DATABASE_URL=.*$/m, sub(dbUrl))
+      .replace(/^# Migrations CLI.*\n/m, '')
+      .replace(/^DIRECT_URL=.*\n?/m, '')
+      .replace(/^# Automatically skipped.*\n/m, '')
+      .replace(/^SKIP_DB_CREATE=.*\n?/m, '')
+    : envApi;
+  const uiPrefix = s.frontend === 'nextjs' ? 'NEXT_PUBLIC_' : 'VITE_';
+  const uiEnvBlock = [
+    '# Environment files: commit ONLY .env.example.',
+    '# Gitignore .env, .env.local, .env.development, .env.test, .env.staging, and .env.production.',
+    '# Never expose backend secrets or AI provider API keys in frontend variables.',
+    `${uiPrefix}APP_NAME=${p.name}`,
+    `${uiPrefix}APP_ENV=development`,
+    `${uiPrefix}API_URL=http://localhost:${ports.api}/api`,
+    `${uiPrefix}AI_ENABLED=false`,
+  ].join('\n');
+  const envUi = hasUi ? `UI environment example (\`ui/.env.example\`; copy to \`.env.development\` or \`.env.local\`):\n\`\`\`dotenv\n${uiEnvBlock}\n\`\`\`` : 'No UI (backend-only scope).';
 
   const fixed = lib.fixedRules.map((fr) => {
     const by = rules.filter((r) => r.overrides.includes(fr.id));
@@ -335,7 +386,7 @@ function buildContext(c, lib, st, rules, level, problems) {
     'rules.fixed': fixed, 'stack.instructions': instructions, 'rules.custom': custom,
     'unverified.all': bullets(unverifiedAll, 'Nothing: every included document is verified.'),
   };
-  return { c, p, s, st, lib, keep, hash, ports, portsAssigned, portGroupAssigned, customPortAssigned, portGroupLabel, hasUi, sub, name, docIds, features, access, header, vars, rules, unverifiedFor };
+  return { c, p, s, st, lib, keep, hash, ports, portsAssigned, portGroupAssigned, directPortAssigned, customPortAssigned, portGroupLabel, hasUi, sub, name, docIds, features, access, header, vars, rules, unverifiedFor };
 }
 
 // ---------------------------------------------------------------- PROMPTS/
@@ -350,6 +401,12 @@ function renderPrompts(ctx, lib) {
   const read = bullets(['`docs/PROJECT_CONTRACT.md`', '`docs/ARCHITECTURE.md`', '`docs/STACK.md`', '`docs/DEFINITION_OF_DONE.md`']);
   const unverified = ctx.vars['unverified.all'];
 
+  const backendScriptKey = `package-scripts.backend-${nest ? 'nest' : 'express'}-${s.orm}.json`;
+  const backendScripts = lib.kitTemplates?.[backendScriptKey] ? JSON.parse(lib.kitTemplates[backendScriptKey]).scripts : null;
+  const dbScriptList = backendScripts
+    ? Object.entries(backendScripts).filter(([k]) => k.startsWith('db:')).map(([k, v]) => `\`"${k}": "${v}"\``).join(', ')
+    : '`db:create`, `db:migrate`, `db:seed`, `db:setup`, `db:reset`';
+
   add('scaffold', 'Scaffold the repository', {
     goal: `Create the repository for ${p.name} using the selected stack and document the agreed scope.`, read,
     do: [
@@ -358,20 +415,20 @@ function renderPrompts(ctx, lib) {
       `### Backend scaffold and install\n${docText(s.backend, 4)}\n\n${docText(s.backend, 5)}\n\n${docText(s.language, 4)}`,
       `### Database tooling\n${docText(s.orm, 4)}\n\n${docText(s.orm, 5)}\n\n${docText(s.database, 4)}`,
       ...(hasUi ? [`### Frontend scaffold and install\n${docText(s.frontend, 4)}\n\n${docText(s.frontend, 5)}\n\n${docText(s.css, 5)}`] : []),
-      'Configure real dev, build, start, typecheck, lint and test commands for each application. Root scripts delegate to each configured folder. Add database setup, migrate, seed and reset commands for the selected ORM. Configure compose for the selected database with a persistent volume, healthcheck and environment-supplied credentials.',
-      `### Environment\nCreate backend \`.env.example\` from these values; replace local credential examples and never commit secrets:\n\`\`\`dotenv\n${ctx.vars['env.api']}\n\`\`\`\n${ctx.vars['env.ui']}`,
+      `Configure real dev, build, start, typecheck, lint and test commands for each application. Root scripts delegate to each configured folder. Add mandatory backend database scripts in \`api/package.json\`: ${dbScriptList}. Configure compose for the selected database (PostgreSQL 17 uses \`postgres:17-alpine\`) with a persistent volume, healthcheck and environment-supplied credentials.`,
+      `### Environment\nCommit only \`.env.example\` and gitignore \`.env\`, \`.env.local\`, \`.env.development\`, \`.env.test\`, \`.env.staging\`, and \`.env.production\`. Create backend \`api/.env.example\` from these values (AI variables are ready to fill when needed; never commit secrets):\n\`\`\`dotenv\n${ctx.vars['env.api']}\n\`\`\`\n${ctx.vars['env.ui']}`,
     ].join('\n\n'),
-    accept: checks(['The folders match the supplied architecture.', 'Official scaffolding commands and chosen local ports are recorded.', 'Application dev commands start; the database healthcheck succeeds.', 'Scope and acceptance criteria are recorded without requiring a feature list.']),
-    dont: bullets(['Recreate an official scaffold by hand.', 'Add business behavior outside the agreed scope.', 'Use unresolved port markers in runnable configuration.']), unverified,
+    accept: checks(['The folders match the supplied architecture.', 'Official scaffolding commands and chosen local ports are recorded.', 'Backend package.json includes db:create, db:migrate, db:seed, db:setup, and db:reset.', 'Application dev commands start; the database healthcheck succeeds.', 'Scope and acceptance criteria are recorded without requiring a feature list.']),
+    dont: bullets(['Recreate an official scaffold by hand.', 'Add business behavior outside the agreed scope.', 'Use unresolved port markers in runnable configuration.', 'Commit .env, .env.local, .env.development, .env.test, .env.staging, or .env.production.']), unverified,
   });
   add('api-foundation', 'Implement the API foundation', {
     goal: 'Implement the response contract, validation, pagination, environment handling and observability in the project.',
     read: `${read}\n- \`docs/CONVENTIONS.md\`\n- \`docs/OBSERVABILITY.md\``,
     do: numbered([
-      `Create \`api/src/common/\`, \`api/src/helpers/\` and \`api/src/observability/\` in ${name(s.language)}. Implement the shared interfaces listed in the project contract; these files are project code to create and test.`,
-      nest ? 'Implement requestId middleware, ResponseInterceptor, HttpExceptionFilter, ZodValidationPipe and pagination helpers. Register middleware, the global interceptor and exception filter in bootstrap; set the /api prefix and Swagger at /api/docs.' : 'Implement requestId middleware, AppError, sendSuccess, sendCreated, sendPaginated, sendError, validate, asyncHandler, notFoundHandler and errorHandler. Keep app creation in src/app and listening in src/server; requestId runs first and errorHandler last. Configure Swagger UI at /api/docs.',
-      'Apply the documented envelope on success, validation failures and unknown routes. Set X-Request-Id consistently. Parse page, limit, q and whitelisted sort fields; reject limits outside 1-100.',
-      'Validate environment variables with Zod at boot. Invalid required values must stop startup with a clear error; keep secrets out of responses and logs.',
+      `Create \`api/src/common/\`, \`api/src/constants/\`, \`api/src/helpers/\` and \`api/src/observability/\` in ${name(s.language)}. Implement the shared interfaces listed in the project contract; these files are project code to create and test.`,
+      nest ? 'Implement requestId middleware, ResponseInterceptor, HttpExceptionFilter, ZodValidationPipe and pagination helpers. Register middleware, the global interceptor and exception filter in setup-app.ts; set the /api prefix and Swagger at /api/docs.' : 'Implement requestId middleware, AppError, sendSuccess, sendCreated, sendPaginated, sendError, validate, asyncHandler, notFoundHandler and errorHandler. Keep app creation in src/app and listening in src/server; requestId runs first and errorHandler last. Configure Swagger UI at /api/docs.',
+      'Apply the documented 6-key English envelope on success, delete (HTTP 200 with data: null), validation failures and unknown routes. Set X-Request-Id consistently. Parse page, limit, q and whitelisted sort fields; include page, limit, total, totalPages, hasNextPage and hasPrevPage in meta.pagination.',
+      'Validate environment variables with Zod at boot (loading .env, .env.<NODE_ENV>, .env.local). Invalid required values must stop startup with a clear error; keep secrets and AI provider keys out of responses and logs.',
       `Implement the observability registration interface and response shapes from docs/OBSERVABILITY.md with application name ${p.name}. Require an explicit access policy for monitoring and activities. Before authentication exists, reject unauthenticated access with 401. Public endpoints must not expose personal data.`,
       'Write contract tests against the actual HTTP application for envelope keys, request ids, errors, pagination and protected observability. Implement database probes and activity-source interfaces; connect real data in the following steps.',
     ]),
@@ -398,24 +455,26 @@ function renderPrompts(ctx, lib) {
       nest ? 'Implement an authentication guard, @Roles and @CurrentUser in common/auth. Populate req.user = { id, role }.' : 'Implement shared auth middleware and requireRoles; populate req.user = { id, role } before protected handlers.',
       'Record the refresh-token storage, expiry, rotation and revocation design before implementation. Reject invalid, expired and wrong-purpose tokens; do not log tokens or secrets.',
       'Run authentication before observability access checks. Return 401 without valid authentication and 403 for an authenticated role without permission.',
-      'Test login success, wrong credentials, refresh success and rejection, current-user response fields, and monitoring access for USER, STAFF and ADMIN.',
+      'Test login success, wrong credentials, refresh success and rejection, current-user response fields, and monitoring access for MEMBER and ADMIN.',
     ]),
-    accept: checks(['Wrong credentials and invalid tokens return 401 UNAUTHORIZED.', 'Current-user responses contain id, email, name and role without secrets.', 'Monitoring returns 401 anonymously, 403 for USER and 200 for ADMIN or STAFF.', 'Authentication and authorization tests pass.']),
-    dont: bullets(['Invent roles outside ADMIN, STAFF and USER.', 'Include passwords, email or name in token payloads.', 'Accept a refresh token as an access token.']), unverified,
+    accept: checks(['Wrong credentials and invalid tokens return 401 UNAUTHORIZED.', 'Current-user responses contain id, email, name and role without secrets.', 'Monitoring returns 401 anonymously, 403 for MEMBER and 200 for ADMIN.', 'Authentication and authorization tests pass.']),
+    dont: bullets(['Invent roles outside ADMIN and MEMBER.', 'Include passwords, email or name in token payloads.', 'Accept a refresh token as an access token.']), unverified,
   });
   if (hasUi) add('ui-foundation', `Implement the ${name(s.frontend)} foundation`, {
     goal: 'Create shared UI infrastructure, authentication routes and accessible application states.',
     read: `${read}\n- \`docs/DESIGN_SYSTEM.md\``,
     do: numbered([
-      `Implement \`ui/src/lib/api-client.${s.language === 'typescript' ? 'ts' : 'js'}\` with createApiClient, ApiError, unwrapItem, unwrapList and unwrapPage according to the response contract. Add request authentication and bounded refresh handling in this shared client.`,
-      `Implement \`error-messages\` and \`components/QueryState.${jsx}\` for consistent loading, error, retry and empty states; render children on success. Keep pure helpers separate.`,
-      'Create styles/tokens.css with brand, semantic, typography and shape tokens. Use the supplied project brand when available; otherwise record a provisional accessible palette as a design assumption. Components consume semantic tokens only.',
+      `Implement \`ui/src/services/api.${s.language === 'typescript' ? 'ts' : 'js'}\` with createApiClient, ApiError, unwrapItem, unwrapList and unwrapPage according to the response contract. Add request authentication and bounded refresh handling in this shared client; keep axios strictly in \`src/services/\` (never in \`src/lib/\` or components).`,
+      `Create \`ui/src/hooks/\` (global reusable hooks), \`ui/src/constants/\` (route paths, status labels, error-code map), \`ui/src/lib/error-messages.${s.language === 'typescript' ? 'ts' : 'js'}\`, \`ui/src/components/QueryState.${jsx}\`, and \`ui/tests/\`. Keep pure helpers in \`ui/src/helpers/\`.`,
+      'Create `ui/src/styles/tokens.css` with brand, semantic, typography and shape tokens. Use the supplied project brand when available; otherwise record a provisional accessible palette as a design assumption. Components consume semantic tokens only.',
       docText(s.css, 8),
       `${uiVar(s)} points to the configured backend. ${ctx.st.tools.includes('tanstack-query') ? 'Create one QueryClient provider for server state.' : 'Implement shared request state with the selected tools.'}`,
-      'Add login, protected routes, logout and a not-found page using the selected frontend router. Login calls the real API, protected routes require a session, and logout clears authentication state.',
+      s.frontend === 'nextjs'
+        ? 'Add login, protected routes, logout and a not-found page under `ui/src/app/`. Do not create a `src/server/` folder or backend route handlers inside Next.js; all server calls go through `ui/src/services/`.'
+        : 'Add login, protected routes, logout and a not-found page in `ui/src/routes/` using `createBrowserRouter` (with `ProtectedRoute`). Login calls the real API, protected routes require a session, and logout clears authentication state.',
     ]),
-    accept: checks(['Login and logout work against the real API; protected routes redirect without a session.', 'Loading, empty, error, retry and success states render correctly.', 'Keyboard use and narrow-screen layouts are checked.', 'Components contain no raw colors or direct axios calls.', 'Frontend tests, build, typecheck and lint pass.']),
-    dont: bullets(['Fabricate API responses.', 'Duplicate authentication or error handling across components.', 'Expose secrets through public environment variables.']), unverified,
+    accept: checks(['Login and logout work against the real API; protected routes redirect without a session.', 'Loading, empty, error, retry and success states render correctly.', 'Keyboard use and narrow-screen layouts are checked.', 'Components contain no raw colors or direct axios calls; axios lives only in ui/src/services/api.', 'Frontend tests in ui/tests/, build, typecheck and lint pass.']),
+    dont: bullets(['Fabricate API responses.', 'Place axios inside lib/ or components.', ...(s.frontend === 'nextjs' ? ['Create a src/server/ folder or backend database logic inside Next.js.'] : []), 'Expose secrets or AI API keys through public environment variables.']), unverified,
   });
   const work = features.length ? features : [{ name: 'Agreed project scope', slug: null, description: p.description }];
   for (const f of work) {
@@ -465,7 +524,7 @@ function doneChecklist(ctx) {
     'Requested outcomes work end to end and each acceptance criterion has a recorded verification result.',
     ...(!frontendOnly ? [
       'API responses, request ids, validation, pagination and error codes follow docs/CONVENTIONS.md; actual endpoints are documented in Swagger.',
-      'Authentication and role restrictions pass success and rejection tests; monitoring and activities require ADMIN or STAFF.',
+      'Authentication and role restrictions pass success and rejection tests; monitoring and activities require ADMIN.',
       'Database setup, schema changes, rollback and idempotent seed behavior are verified against real persistence.',
       'Environment values are validated at startup; secrets and personal data are excluded from public responses and logs.',
     ] : ['Browser-only boundaries are respected; any external service integration follows an existing endpoint contract without fabricated responses.']),
@@ -490,11 +549,12 @@ function renderSupportingDocuments(ctx, lib) {
     [file]: [ctx.header(file), `# Definition of Done: ${p.name}`, '## Purpose and agreed scope', p.description,
       `Project type: ${TYPES[p.type]}.`, ...(ctx.features.length ? ['### Optional feature details', vars['project.features']] : []), '### Outside the agreed scope', vars['project.parkingLot'],
       '### Applicable project rules', vars['rules.custom'], '## Before implementation', section(instructions, 'Before implementation'),
-      '## Done checklist', doneChecklist(ctx), '## Verification record', evidence,
+      '## Project-specific Definition of Done', section(instructions, 'Project-specific Definition of Done'),
+      '## Shared technical baseline', doneChecklist(ctx), '## Verification record', evidence,
       '## Evidence and scope changes', section(instructions, 'Evidence and scope changes')].join('\n\n') + '\n',
     'docs/PORTS.md': frontendOnly
       ? `# Frontend port\n\nUse an available UI development port. ${ctx.portsAssigned ? `Assigned: ${ctx.ports.ui}.` : 'For the 5CNN scheme, C is category 1 or 3 and NN is a two-digit project number; choose available values and replace the marker before running the application.'} Record the chosen value in the README. No local server or database is required.\n`
-      : `${lib.kitDocs['PORTS.md'].trim()}\n\n## This project\n\nAPI: \`${ctx.ports.api}\` · ${ctx.hasUi ? `UI: \`${ctx.ports.ui}\` · ` : ''}DB: \`${ctx.ports.db}\`. ${ctx.customPortAssigned ? 'Assigned by FR-015 override.' : ctx.portGroupAssigned ? 'Assigned from the category and project number.' : 'Assign unresolved ports before running services.'}\n`,
+      : `${lib.kitDocs['PORTS.md'].trim()}\n\n## This project\n\nAPI: \`${ctx.ports.api}\` · ${ctx.hasUi ? `UI: \`${ctx.ports.ui}\` · ` : ''}DB: \`${ctx.ports.db}\`. ${ctx.customPortAssigned ? 'Assigned by FR-015 override.' : ctx.directPortAssigned ? 'Assigned in Project Information.' : ctx.portGroupAssigned ? 'Assigned from the category and project number.' : 'Assign unresolved ports before running services.'}\n`,
   };
   if (frontendOnly) {
     Object.assign(files, Object.fromEntries(Object.entries(renderFrontend({ ...ctx, c: { ...ctx.c, outputs: ['PROJECT_CONTRACT.md', 'ARCHITECTURE.md'] } }, lib)).map(([path, content]) => [`docs/${path}`, content])));
@@ -567,6 +627,52 @@ function expandFeatures(lines, slugs) {
   return out;
 }
 
+function injectOrmPersistence(baseText, { nest, orm }) {
+  const lines = codeBlock(baseText).split('\n');
+  const rootLines = orm === 'prisma' ? [
+    '├─ prisma/',
+    '│  ├─ schema.prisma',
+    '│  ├─ migrations/',
+    `│  └─ seed.${nest ? 'ts' : 'js'}`,
+  ] : orm === 'sequelize' ? [
+    '├─ .sequelizerc                  # points CLI to config/config.cjs, models, migrations, seeders',
+    '├─ config/',
+    '│  └─ config.cjs                 # reads DIRECT_URL || DATABASE_URL + Neon SSL',
+    '├─ models/',
+    '│  └─ index.cjs                  # sequelize-cli init model loader',
+    '├─ migrations/                   # *.cjs migrations (up and down)',
+    '├─ seeders/                      # *.cjs idempotent seeders',
+  ] : [];
+
+  const srcLines = orm === 'prisma' ? (nest ? [
+    '│  ├─ prisma/                     # prisma.module.ts, prisma.service.ts',
+  ] : [
+    '│  ├─ database/prisma.js          # PrismaClient singleton with driver adapter',
+  ]) : orm === 'sequelize' ? (nest ? [
+    '│  ├─ database/database.module.ts # Sequelize instance and health probe',
+  ] : [
+    '│  ├─ database/sequelize.js       # Sequelize instance and health probe',
+  ]) : (nest ? [
+    '│  ├─ database/database.module.ts # MongooseModule.forRootAsync(DATABASE_URL)',
+    '│  ├─ schemas/',
+    '│  │  └─ <feature>.schema.ts      # Mongoose schema definition',
+    '│  ├─ seeders/                    # idempotent MongoDB seed scripts',
+  ] : [
+    '│  ├─ database/mongo.js           # mongoose.connect(DATABASE_URL) and ping probe',
+    '│  ├─ schemas/',
+    '│  │  └─ <feature>.schema.js      # Mongoose schema definition',
+    '│  ├─ models/',
+    '│  │  └─ <feature>.model.js       # compiled Mongoose model',
+    '│  ├─ seeders/                    # idempotent MongoDB seed scripts',
+  ]);
+
+  const scriptsIdx = lines.findIndex((l) => /^├─ scripts\//.test(l));
+  if (rootLines.length && scriptsIdx > 0) lines.splice(scriptsIdx, 0, ...rootLines);
+  const constIdx = lines.findIndex((l) => /^│  ├─ constants\//.test(l));
+  if (srcLines.length && constIdx > 0) lines.splice(constIdx + 1, 0, ...srcLines);
+  return '```\n' + lines.join('\n') + '\n```';
+}
+
 function tree(text, { slugs, js, tsToJs, jsToTs, dropTypes, rename = [] }) {
   let lines = codeBlock(text).split('\n');
   if (dropTypes) for (let i = lines.length - 1; i >= 0; i--) if (/[├└]─ types(\/|\.ts)/.test(lines[i])) removeLine(lines, i);
@@ -584,7 +690,7 @@ const afterCode = (text) => text.slice(text.lastIndexOf('```') + 3).trim();
 
 // ---------------------------------------------------------------- PROJECT_CONTRACT.md
 function renderProjectContract(ctx, lib) {
-  const { p, s, hasUi, ports, features, access, vars } = ctx;
+  const { p, s, hasUi, ports, features, access, name, vars } = ctx;
   const conv = lib.kitDocs['CONVENTIONS.md'];
   const nest = s.backend === 'nestjs'; const ts = s.language === 'typescript';
   const be = nest || ts ? 'ts' : 'js'; const fe = ts ? 'ts' : 'js'; const fx = ts ? 'tsx' : 'jsx';
@@ -594,8 +700,8 @@ function renderProjectContract(ctx, lib) {
     row('Observability', 'GET', '/api/health', 'Open', 'status, application, database, version, timestamp, uptime'),
     row('Observability', 'GET', '/api/version', 'Open', 'name, type, version, commit'),
     row('Observability', 'GET', '/api/public', 'Open', 'name, environment, docsUrl, serverTime'),
-    row('Observability', 'GET', '/api/monitoring', 'ADMIN, STAFF', 'node, memory, database latency'),
-    row('Observability', 'GET', '/api/activities', 'ADMIN, STAFF', 'latest 30 activities'),
+    row('Observability', 'GET', '/api/monitoring', 'ADMIN', 'node, memory, database latency'),
+    row('Observability', 'GET', '/api/activities', 'ADMIN', 'latest 30 activities'),
     row('Auth', 'POST', '/api/auth/login', 'Open', 'body `{ email, password }`'),
     row('Auth', 'POST', '/api/auth/refresh', 'Open', 'body `{ refreshToken }`'),
     row('Auth', 'GET', '/api/auth/me', 'Any signed-in role', '`{ id, email, name, role }`'),
@@ -606,10 +712,10 @@ function renderProjectContract(ctx, lib) {
       row(f.name, 'PATCH', `/api/${r}/:id`, a.write.join(', '), 'the updated item'),
       row(f.name, 'DELETE', `/api/${r}/:id`, a.write.join(', '), '`data: null`; 404 if missing')]; })].join('\n');
   const notes = bullets(['Every endpoint answers in the envelope of 4.1 and is documented in Swagger.',
-    'Feature endpoints are the standard set; drop the ones a feature does not need. Update uses `PATCH` and access defaults to read: ADMIN, STAFF, USER / write: ADMIN, STAFF (generator defaults, set per feature in the config).',
+    'Feature endpoints are the standard set; drop the ones a feature does not need. Update uses `PATCH` and access defaults to read: ADMIN, MEMBER / write: ADMIN (generator defaults, set per feature in the config).',
     '`/api/public/<resource>` (open dashboard data) is written per app: allow-list DTO, no email or phone, names masked with `maskName` (FR-007).']);
   const tables = ['| Table | Columns | Source |', '|---|---|---|',
-    '| `users` | `id` (UUID), `email` (unique), `name`, `role` (ADMIN, STAFF, USER), password hash, `created_at`, `updated_at` | auth contract (4.4) |',
+    '| `users` | `id` (UUID), `email` (unique), `name`, `role` (ADMIN, MEMBER), password hash, `created_at`, `updated_at` | auth contract (4.4) |',
     ...features.map((f) => `| \`${snake(f.slug)}\` | \`id\` (UUID), the fields of ${f.name} (decided in its step, before coding), \`created_at\`, \`updated_at\` | feature ${f.name} |`)].join('\n');
   const impl = nest ? [
     ['Envelope', '`api/src/common/contract/envelope.ts` + `interceptors/response.interceptor.ts`', 'services return raw values; the interceptor wraps them'],
@@ -617,7 +723,9 @@ function renderProjectContract(ctx, lib) {
     ['Request id', '`api/src/common/middlewares/request-id.middleware.ts`', ''],
     ['Validation', '`api/src/common/pipes/zod-validation.pipe.ts` + `modules/<feature>/dto/*.dto.ts`', 'Zod schema + inferred type'],
     ['Pagination', '`api/src/common/pagination/pagination.ts`', '`new Paginated(items, buildPagination(...))`'],
-    ['Env', '`api/src/common/config/env.ts`', 'Zod, at boot'],
+    ['Env', '`api/src/common/config/env.ts`', 'Zod, at boot (`.env`, `.env.<NODE_ENV>`, `.env.local`)'],
+    ['Constants', '`api/src/constants/index.ts`', 'error codes, roles, pagination defaults'],
+    ['Persistence', s.orm === 'prisma' ? '`api/prisma/` + `api/src/prisma/`' : s.orm === 'sequelize' ? '`api/config/config.cjs`, `api/models/`, `api/migrations/`, `api/seeders/` + `api/src/database/`' : '`api/src/schemas/` + `api/src/database/` + `api/src/seeders/`', `${name(s.orm)} (${name(s.database)})`],
     ['Auth', '`api/src/common/auth/`', 'implement types, guard, `@Roles` and `@CurrentUser` in the project'],
     ['Observability', '`api/src/observability/`', '`ObservabilityModule.register({ ..., access })`'],
     ['Swagger', '`api/src/common/swagger/api-envelope.ts`', '`ApiOkEnvelope`, `ApiListEnvelope`, `ApiPaginatedEnvelope`'],
@@ -627,15 +735,20 @@ function renderProjectContract(ctx, lib) {
     ['Request id', `\`api/src/common/middlewares/request-id.${be}\``, 'sets `req.requestId` and `X-Request-Id`'],
     ['Validation', `\`api/src/common/middlewares/validate.${be}\` + \`modules/<feature>/<feature>.schema.${be}\``, '`validate(schema, where)`, `asyncHandler`; parsed value in `req.valid`'],
     ['Pagination', `\`api/src/common/pagination/pagination.${be}\``, '`paginationQuerySchema`, `toOffsetLimit`, `buildPagination`, `parseSort`'],
-    ['Env', `\`api/src/common/config/env.${be}\``, '`loadEnv()`, Zod, at boot'],
+    ['Env', `\`api/src/common/config/env.${be}\``, '`loadEnv()`, Zod, at boot (`.env`, `.env.<NODE_ENV>`, `.env.local`)'],
+    ['Constants', `\`api/src/constants/index.${be}\``, 'error codes, roles, pagination defaults'],
+    ['Persistence', s.orm === 'prisma' ? `\`api/prisma/\` + \`api/src/database/prisma.${be}\`` : s.orm === 'sequelize' ? `\`api/config/config.cjs\`, \`api/models/\`, \`api/migrations/\`, \`api/seeders/\` + \`api/src/database/sequelize.${be}\`` : `\`api/src/schemas/\` + \`api/src/models/\` + \`api/src/database/mongo.${be}\``, `${name(s.orm)} (${name(s.database)})`],
     ['Auth', `\`api/src/common/middlewares/auth.${be}\``, 'written in the app: sets `req.user = { id, role }`'],
     ['Observability', `\`api/src/observability/observability.router.${be}\``, '`createObservabilityRouter({ ..., access })`'],
     ['Swagger', '`/api/docs`', 'configure `swagger-ui-express` and document the actual routes'],
   ];
-  if (hasUi) impl.push(['UI: envelope', `\`ui/src/lib/api-client.${fe}\``, '`createApiClient`, `unwrapItem`, `unwrapList`, `unwrapPage`, `ApiError`'],
+  if (hasUi) impl.push(
+    ['UI: API client', `\`ui/src/services/api.${fe}\``, '`createApiClient`, `unwrapItem`, `unwrapList`, `unwrapPage`, `ApiError` (axios only here)'],
+    ['UI: routing', s.frontend === 'nextjs' ? '`ui/src/app/`' : `\`ui/src/routes/index.${fx}\``, s.frontend === 'nextjs' ? 'App Router only (no `src/server/` folder)' : '`createBrowserRouter` + `ProtectedRoute`'],
+    ['UI: hooks & constants', '`ui/src/hooks/` + `ui/src/constants/`', 'shared reusable hooks, route paths, labels'],
     ['UI: error codes', `\`ui/src/lib/error-messages.${fe}\``, '`error.code` -> message (`toastMessageFor`)'],
     ['UI: states', `\`ui/src/components/QueryState.${fx}\``, 'loading, empty, error'],
-    ['UI: tokens', '`ui/src/styles/tokens.css`', 'the only file with raw colours']);
+    ['UI: tokens & tests', '`ui/src/styles/tokens.css` + `ui/tests/`', 'semantic tokens only; Vitest suite in `ui/tests/`']);
   const implTable = ['| Part of the contract | File in this project | Notes |', '|---|---|---|', ...impl.map((r) => `| ${r.join(' | ')} |`)].join('\n')
     + '\n\nImplement these interfaces in the project using the bundled specifications. Verify behavior with contract tests; no external source folder is required.';
   return fill(lib.templates['PROJECT_CONTRACT.md'], {
@@ -669,8 +782,7 @@ function renderArchitecture(ctx, lib) {
     .replace(/^<app>\/\s+#.*$/, `${p.slug}/`).replace('# NestJS or Express', `# ${name(s.backend)} (${lang})`)
     .replace('# Vite React or Next.js', hasUi ? `# ${name(s.frontend)} (${lang})` : '')).filter((l) => hasUi || !/[├└]─ ui\//.test(l)).join('\n');
 
-  const backendTree = tree(bText, { slugs, jsToTs: !nest && ts });
-  const ormMismatch = (nest && s.orm !== 'prisma') || (!nest && s.orm !== 'sequelize');
+  const backendTree = tree(injectOrmPersistence(bText, { nest, orm: s.orm }), { slugs, jsToTs: !nest && ts, dropTypes: !nest && !ts });
   const lifecycle = nest ? numbered([
     '`requestIdMiddleware` sets the request id and the `X-Request-Id` header.',
     'Global prefix `/api`; the auth guard reads `Authorization: Bearer` and `@Roles(...)` checks the role (401 vs 403).',
@@ -684,22 +796,22 @@ function renderArchitecture(ctx, lib) {
     'Routers under `/api`: the observability router, `/api/auth`, then one router per feature.',
     'In a feature route: `auth` middleware -> `requireRoles(...)` (401 vs 403) -> `validate(schema, "body" | "query" | "params")` -> controller wrapped in `asyncHandler`.',
     'The controller reads `req.valid`, calls the service and answers with `sendSuccess` / `sendCreated` / `sendPaginated`.',
-    `The service holds the logic, uses the ${name(s.orm)} models, returns raw data and throws \`AppError\` (e.g. 404 \`NOT_FOUND\`).`,
+    `The service holds the logic, uses ${name(s.orm)}, returns raw data and throws \`AppError\` (e.g. 404 \`NOT_FOUND\`).`,
     '`notFoundHandler` answers unknown routes with 404 `NOT_FOUND`; `errorHandler` (registered last) turns every error into the error envelope.']);
-  const backendNotes = bullets([...(ormMismatch ? [`The base tree uses ${nest ? 'Prisma' : 'Sequelize'}; adapt persistence placement to ${name(s.orm)} using the selected database guidance in \`docs/STACK.md\`.`] : []),
-    ...notes([s.backend, s.orm, s.database], 10).map((l) => l.slice(2))]);
+  const backendNotes = bullets(notes([s.backend, s.orm, s.database], 10).map((l) => l.slice(2)));
 
   let frontend = '';
   if (hasUi) {
     const tanstack = st.tools.includes('tanstack-query');
     const ft = tree(fText, { slugs, tsToJs: !ts, dropTypes: !ts, rename: tanstack ? [] : [['# React Query hooks', '# data hooks (TanStack Query not selected)'], ['# QueryClient, theme, toaster', '# theme, toaster']] });
-    const feRules = afterCode(feRulesText).replace(/^Rules \(both front ends\)\s*/, '').split('\n').filter((l) => /^- /.test(l) && (next || !/^- In Next\.js/.test(l)) && !/^- The only difference between Vite and Next\.js/.test(l)).map((l) => { const x = ctx.sub(l.slice(2)); return ts ? x : x.replace(/\.tsx\b/g, '.jsx').replace(/\.ts\b/g, '.js'); });
+    const feRules = afterCode(feRulesText).replace(/^Rules \(both front ends\)\s*/, '').split('\n').filter((l) => /^- /.test(l) && (next || !/^- In Next\.js/.test(l)) && (!next || !/^- In React \+ Vite/.test(l))).map((l) => { const x = ctx.sub(l.slice(2)); return ts ? x : x.replace(/\.tsx\b/g, '.jsx').replace(/\.ts\b/g, '.js'); });
+    const ext = ts ? 'ts' : 'js';
     const flow = numbered([
-      `A ${next ? 'route in `src/app/`' : 'page in `pages/`'} composes feature components; it holds no data logic.`,
-      `A component calls a hook from \`features/<feature>/hooks.${ts ? 'ts' : 'js'}\`${tanstack ? ' (TanStack Query: caching, refetch, mutations)' : ''}.`,
-      `The hook calls \`features/<feature>/api.${ts ? 'ts' : 'js'}\`, the only place that uses \`apiClient\`.`,
-      `\`lib/api-client\` (axios) adds \`Authorization: Bearer <accessToken>\`, calls \`${next ? 'NEXT_PUBLIC_API_URL' : 'VITE_API_URL'}\` (http://localhost:${ports.api}/api) and unwraps the envelope with \`unwrapItem\` / \`unwrapList\` / \`unwrapPage\`.`,
-      'A failure becomes `ApiError` (`code`, `message`, `requestId`, `details`); `lib/error-messages` turns `error.code` into the message shown to the user.',
+      `A ${next ? 'route in `src/app/` (no `src/server/` folder)' : 'route in `src/routes/` (`createBrowserRouter`) and page in `src/pages/`'} composes feature components; it holds no data logic.`,
+      `A component calls a hook from \`src/features/<feature>/hooks.${ext}\` or shared \`src/hooks/\`${tanstack ? ' (TanStack Query: caching, refetch, mutations)' : ''}.`,
+      `The hook calls \`src/services/<feature>.service.${ext}\`, which uses \`src/services/api.${ext}\`.`,
+      `\`src/services/api.${ext}\` (axios) adds \`Authorization: Bearer <accessToken>\`, calls \`${next ? 'NEXT_PUBLIC_API_URL' : 'VITE_API_URL'}\` (http://localhost:${ports.api}/api) and unwraps the envelope with \`unwrapItem\` / \`unwrapList\` / \`unwrapPage\`.`,
+      `A failure becomes \`ApiError\` (\`code\`, \`message\`, \`requestId\`, \`details\`); \`src/lib/error-messages.${ext}\` and \`src/constants/\` turn \`error.code\` into the message shown to the user.`,
       '`QueryState` renders loading, empty and error the same way on every screen.']);
     const ds = lib.kitDocs['DESIGN_SYSTEM.md'];
     const styling = [unquote(section(docs[s.css].text, 11)), '', ds.slice(ds.indexOf('Every app ships'), ds.indexOf('Rules:')).trim(), '', ds.slice(ds.indexOf('Rules:'), ds.indexOf('## Worked')).trim()].join('\n');
@@ -719,7 +831,7 @@ function renderArchitecture(ctx, lib) {
     'arch.lifecycle': lifecycle, 'arch.backendNotes': backendNotes, 'arch.frontend': frontend,
     'arch.n.naming': String(n), 'arch.n.places': String(n + 1), 'arch.n.helpers': String(n + 2), 'arch.n.unverified': String(n + 3),
     'arch.naming': section(arch, 5).split('\n').map((l) => {
-      if (l.startsWith('| Test files')) return `| Test files | ${nest ? 'API: `*.spec.ts` next to the code, e2e in `test/`' : `API: \`tests/<feature>.test.${ts ? 'ts' : 'js'}\` (\`node --test\`)`}${hasUi ? `; UI: next to the code (\`*.test.${ts ? 'tsx' : 'jsx'}\`)` : ''} | |`;
+      if (l.startsWith('| Test files')) return `| Test files | ${nest ? 'API: `*.spec.ts` next to the code, e2e in `test/`' : `API: \`tests/<feature>.test.${ts ? 'ts' : 'js'}\` (\`node --test\`)`}${hasUi ? `; UI: \`tests/\` (Vitest, \`*.test.${ts ? 'tsx' : 'jsx'}\`)` : ''} | |`;
       if (l.startsWith('| React components') && !hasUi) return null;
       const apiExt = nest || ts ? 'ts' : 'js';
       return l.replace('order-items.service.ts', `order-items.service.${apiExt}`).replace('OrderCard.tsx', `OrderCard.${ts ? 'tsx' : 'jsx'}`);
@@ -793,17 +905,17 @@ function renderFrontend(ctx, lib) {
     ]),
     'ARCHITECTURE.md': sectionList('ARCHITECTURE.md', 'Architecture', [
       ['Scope', scope], ['System overview', `\`\`\`mermaid\n${flow}\n\`\`\``], ['Folders', layout],
-      ['Responsibilities', `Pages compose features. Components render UI. Hooks own browser state and asynchronous work. Feature \`api.${ext}\` modules call the shared client only when a real external service is configured. Helpers are pure functions; design tokens live in \`${folder}/src/styles/tokens.css\`.`],
+      ['Responsibilities', `${s.frontend === 'nextjs' ? 'Routes in `src/app/` compose features with no `src/server/` folder.' : 'Routes in `src/routes/` (`createBrowserRouter`) map to thin pages in `src/pages/`.'} Components render UI. Shared hooks live in \`${folder}/src/hooks/\` and constants in \`${folder}/src/constants/\`. HTTP calls live strictly in \`${folder}/src/services/api.${ext}\` and \`${folder}/src/services/<feature>.service.${ext}\` when a real external service is configured. Helpers are pure functions; design tokens live in \`${folder}/src/styles/tokens.css\`; tests live in \`${folder}/tests/\`.`],
       ['Ports and boundaries', `${portsText}\n\n${boundary}`], ['Selected stack instructions', instructions], ['Unverified', vars['unverified.all']],
     ]),
     'SYSTEM_DESIGN.md': sectionList('SYSTEM_DESIGN.md', 'System Design', [
       ['Scope', scope], ['Interaction and data flow', `\`\`\`mermaid\n${flow}\n\`\`\``], ['Screens and features', features],
-      ['State and data ownership', boundary], ['Module relationships', `\`${folder}/src/app/\` composes route pages, \`features/\` owns feature behavior, \`components/ui/\` owns reusable controls, and \`lib/\` owns integrations. No database ERD or local API endpoints are generated for this mode.`],
+      ['State and data ownership', boundary], ['Module relationships', `\`${folder}/src/app/\`${s.frontend === 'react-vite' ? ` and \`${folder}/src/routes/\`` : ''} compose route pages, \`features/\` owns feature behavior, \`components/ui/\` owns reusable controls, \`services/\` owns HTTP API calls, \`hooks/\` and \`constants/\` hold shared hooks and constants, and \`lib/\` owns non-HTTP integrations. No database ERD or local API endpoints are generated for this mode.`],
       ['UI states and acceptance', done], ['Unverified', vars['unverified.all']],
     ]),
     'DEVELOPMENT_STANDARDS.md': sectionList('DEVELOPMENT_STANDARDS.md', 'Development Standards', [
       ['Scope', scope], ['Technology baseline', vars['stack.table']], ['Applicable frontend rules', rules],
-      ['Naming and placement', `Feature folders use kebab-case. Components use PascalCase (\`ExampleCard.${jsx}\`); hooks use \`use\` plus camelCase. Put component tests beside components. Keep pages, features, shared components, integrations and pure helpers separate as shown in ARCHITECTURE.md.`],
+      ['Naming and placement', `Feature folders use kebab-case. Components use PascalCase (\`ExampleCard.${jsx}\`); hooks use \`use\` plus camelCase. Put UI tests in \`${folder}/tests/\`. Keep pages, features, shared components, \`services/\`, \`hooks/\`, \`constants/\`, \`styles/\`, \`lib/\`, and pure helpers separate as shown in ARCHITECTURE.md.`],
       ['Selected stack instructions', instructions], ['Integration boundary', boundary], ['Custom rules', vars['rules.custom']], ['Verification', done], ['Unverified', vars['unverified.all']],
     ]),
     'MASTER_PROMPT.md': sectionList('MASTER_PROMPT.md', 'Master Prompt', [
@@ -881,7 +993,16 @@ export async function loadLibrary(kitRoot) {
     compat: JSON.parse(read('library', 'compatibility.json')), ruleHints: JSON.parse(read('library', 'core', 'rule-hints.json')),
     docs, fixedRules, templates, presets,
     kitDocs: Object.fromEntries(['DEFINITION_OF_DONE.md', 'CONVENTIONS.md', 'ARCHITECTURE.md', 'OBSERVABILITY.md', 'DESIGN_SYSTEM.md', 'PORTS.md'].map((f) => [f, read('docs', f)])),
-    kitTemplates: { 'env.example': read('templates', 'env.example') },
+    kitTemplates: Object.fromEntries([
+      'env.example',
+      'env.example.frontend',
+      'package-scripts.backend-express-sequelize.json',
+      'package-scripts.backend-express-prisma.json',
+      'package-scripts.backend-express-mongoose.json',
+      'package-scripts.backend-nest-prisma.json',
+      'package-scripts.backend-nest-sequelize.json',
+      'package-scripts.backend-nest-mongoose.json',
+    ].map((f) => [f, read('templates', f)])),
   };
 }
 

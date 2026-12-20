@@ -1,5 +1,5 @@
 {
-  "generatedOn": "2026-11-23",
+  "generatedOn": "2026-12-19",
   "levels": {
     "supported": "Integration guidance is available for this combination; verify the implementation in the project.",
     "allowed": "Individual technology guidance is available; verify their integration in the project.",
@@ -68,27 +68,11 @@
     },
     {
       "when": {
-        "backend": "nestjs",
-        "orm": "sequelize"
-      },
-      "level": "allowed",
-      "message": "NestJS + Sequelize requires framework integration that has not been verified in this library."
-    },
-    {
-      "when": {
-        "backend": "express",
-        "orm": "prisma"
-      },
-      "level": "allowed",
-      "message": "Express + Prisma integration is not verified. Implement the database probe with the selected client."
-    },
-    {
-      "when": {
         "orm": "prisma",
         "language": "javascript"
       },
       "level": "warn",
-      "message": "The Prisma 7 quickstart is TypeScript and ESM; JavaScript use was not verified."
+      "message": "The Prisma 7 quickstart is TypeScript and ESM; verify JavaScript ESM imports in the project."
     },
     {
       "when": {
@@ -142,15 +126,7 @@
         "database": "mongodb"
       },
       "level": "warn",
-      "message": "MongoDB needs database-specific setup and schema-change procedures; use UUID identities under FR-009."
-    },
-    {
-      "when": {
-        "backend": "nestjs",
-        "orm": "mongoose"
-      },
-      "level": "allowed",
-      "message": "NestJS + Mongoose framework integration has not been verified in this library."
+      "message": "MongoDB uses Mongoose schemas in src/schemas/ and custom db:* scripts; keep UUID identities under FR-009."
     },
     {
       "when": {
@@ -179,6 +155,15 @@
       "doc": "combos/express-sequelize-postgresql.md"
     },
     {
+      "id": "express-prisma-postgresql",
+      "match": {
+        "backend": "express",
+        "orm": "prisma",
+        "database": "postgresql"
+      },
+      "doc": "combos/express-prisma-postgresql.md"
+    },
+    {
       "id": "nestjs-prisma-postgresql",
       "match": {
         "backend": "nestjs",
@@ -187,6 +172,35 @@
         "language": "typescript"
       },
       "doc": "combos/nestjs-prisma-postgresql.md"
+    },
+    {
+      "id": "nestjs-sequelize-postgresql",
+      "match": {
+        "backend": "nestjs",
+        "orm": "sequelize",
+        "database": "postgresql",
+        "language": "typescript"
+      },
+      "doc": "combos/nestjs-sequelize-postgresql.md"
+    },
+    {
+      "id": "express-mongoose-mongodb",
+      "match": {
+        "backend": "express",
+        "orm": "mongoose",
+        "database": "mongodb"
+      },
+      "doc": "combos/express-mongoose-mongodb.md"
+    },
+    {
+      "id": "nestjs-mongoose-mongodb",
+      "match": {
+        "backend": "nestjs",
+        "orm": "mongoose",
+        "database": "mongodb",
+        "language": "typescript"
+      },
+      "doc": "combos/nestjs-mongoose-mongodb.md"
     }
   ],
   "unknownChoice": "unsupported"

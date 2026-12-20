@@ -15,7 +15,7 @@
   "FR-015": ["port (3000|3001|8000|8080|5173|5432)\\b"],
   "FR-017": ["\\butils/", "folders? per type", "\\bcontrollers/ folder"],
   "FR-018": ["\\{ ?data: ?null ?\\}", "logic in (the )?controller"],
-  "FR-019": ["raw hex", "inline (style|colou?r)", "axios (directly )?in (a )?component", "\\bfetch\\("],
+  "FR-019": ["raw hex", "inline (style|colou?r)", "axios (directly )?in (a )?component", "lib/api-client", "src/server/", "\\bfetch\\("],
   "FR-020": ["no tests", "skip(ping)? tests", "without swagger"],
   "FR-022": ["(by hand|manually).{0,20}(scaffold|set ?up|create the project)", "without the cli"]
 }

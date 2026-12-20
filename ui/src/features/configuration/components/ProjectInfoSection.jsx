@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Layers, Target, Tags, Folder } from 'lucide-react';
+import { Layers, Target, Tags, Folder, Network } from 'lucide-react';
 import { Field } from '../../../components/ui/Field.jsx';
 import { Input, Textarea } from '../../../components/ui/inputs.jsx';
 import { SelectField } from '../../../components/ui/SelectField.jsx';
@@ -37,6 +37,21 @@ export function ProjectInfoSection({ config, dispatch, options, errors }) {
         {p.type !== 'api' && <Field label="Frontend (UI) folder" required error={err('folders.ui')} hint="Root folder for frontend code; the name can change without changing its role.">
           {(a) => <Input {...a} icon={Folder} value={p.folders.ui} maxLength={64} onChange={(e) => dispatch({ type: 'folder', layer: 'ui', value: e.target.value })} placeholder="ui" />}
         </Field>}
+      </div>
+
+      <div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {p.type !== 'frontend' && <Field label="Backend (API) port" optional error={err('ports.api')} hint="Leave blank for default FR-015 (3CNN).">
+            {(a) => <Input {...a} icon={Network} type="text" inputMode="numeric" maxLength={5} value={p.ports?.api ?? ''} onChange={(e) => dispatch({ type: 'port', layer: 'api', value: e.target.value })} placeholder="3CNN (auto)" />}
+          </Field>}
+          {p.type !== 'api' && <Field label="Frontend (UI) port" optional error={err('ports.ui')} hint="Leave blank for default FR-015 (5CNN).">
+            {(a) => <Input {...a} icon={Network} type="text" inputMode="numeric" maxLength={5} value={p.ports?.ui ?? ''} onChange={(e) => dispatch({ type: 'port', layer: 'ui', value: e.target.value })} placeholder="5CNN (auto)" />}
+          </Field>}
+          {p.type !== 'frontend' && <Field label="Database port" optional error={err('ports.db')} hint="Leave blank for default FR-015 (2CNN).">
+            {(a) => <Input {...a} icon={Network} type="text" inputMode="numeric" maxLength={5} value={p.ports?.db ?? ''} onChange={(e) => dispatch({ type: 'port', layer: 'db', value: e.target.value })} placeholder="2CNN (auto)" />}
+          </Field>}
+        </div>
+        {err('ports') && <p className="mt-1 text-xs text-destructive">{err('ports')}</p>}
       </div>
 
       <Field label="Short Description" required error={err('description')}>

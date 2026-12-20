@@ -40,7 +40,7 @@ export const defaultConfig = () => ({
   preset: 'custom',
   project: {
     name: 'Lighthouse 123', slug: 'lighthouse-123', type: 'web-app', domain: 'cms', purpose: 'commercial', version: '',
-    description: 'A web-based CMS and backoffice for managing articles, media, and content.', parkingLot: [], folders: { api: 'api', ui: 'ui' },
+    description: 'A web-based CMS and backoffice for managing articles, media, and content.', parkingLot: [], folders: { api: 'api', ui: 'ui' }, ports: { api: '', ui: '', db: '' },
   },
   stack: { language: 'javascript', frontend: 'react-vite', css: 'tailwindcss', backend: 'express', orm: 'sequelize', database: 'postgresql' },
   customRules: [],
@@ -53,6 +53,11 @@ export function sanitize(c) {
   const api = p.type === 'api';
   const frontend = p.type === 'frontend';
   const lot = (p.parkingLot ?? []).map((x) => x.trim()).filter(Boolean);
+  const ports = {
+    ...(frontend ? {} : (p.ports?.api?.trim() ? { api: p.ports.api.trim() } : {})),
+    ...(api ? {} : (p.ports?.ui?.trim() ? { ui: p.ports.ui.trim() } : {})),
+    ...(frontend ? {} : (p.ports?.db?.trim() ? { db: p.ports.db.trim() } : {})),
+  };
   return {
     schemaVersion: 1,
     outputCatalogVersion: OUTPUT_CATALOG_VERSION,
@@ -62,6 +67,7 @@ export function sanitize(c) {
       purpose: p.purpose, version: p.version.trim() || '1.0.0', description: p.description.trim(), ...(lot.length && { parkingLot: lot }),
       ...(p.features !== undefined && { features: p.features }),
       folders: { api: frontend ? null : p.folders.api.trim(), ui: api ? null : p.folders.ui.trim() },
+      ...(Object.keys(ports).length && { ports }),
     },
     stack: {
       language: c.stack.language, frontend: api ? null : c.stack.frontend, css: api ? null : c.stack.css,
@@ -84,7 +90,7 @@ export function hydrate(config) {
   return {
     ...b, ...config,
     outputCatalogVersion: OUTPUT_CATALOG_VERSION,
-    project: { name: p.name, slug: p.slug, type: p.type, domain: p.domain ?? '', purpose: p.purpose, version: p.version === '1.0.0' ? '' : p.version, description: p.description, ...(p.features !== undefined && { features: p.features }), parkingLot: p.parkingLot ?? [], folders: { api: p.folders?.api ?? 'api', ui: p.folders?.ui ?? 'ui' } },
+    project: { name: p.name, slug: p.slug, type: p.type, domain: p.domain ?? '', purpose: p.purpose, version: p.version === '1.0.0' ? '' : p.version, description: p.description, ...(p.features !== undefined && { features: p.features }), parkingLot: p.parkingLot ?? [], folders: { api: p.folders?.api ?? 'api', ui: p.folders?.ui ?? 'ui' }, ports: { api: String(p.ports?.api ?? ''), ui: String(p.ports?.ui ?? ''), db: String(p.ports?.db ?? '') } },
     stack: Object.fromEntries(Object.entries(stack).map(([key, value]) => [key, value ?? b.stack[key]])),
     customRules: (config?.customRules ?? []).map((r) => ({ reason: '', overrides: [], ...r })),
     outputs: AVAILABLE_OUTPUTS.filter((o) => outputs.includes(o)),
@@ -102,6 +108,7 @@ export function reducer(state, action) {
     }
     case 'parkingLot': return { ...c, project: { ...c.project, parkingLot: action.value } };
     case 'folder': return { ...c, project: { ...c.project, folders: { ...c.project.folders, [action.layer]: action.value } } };
+    case 'port': return { ...c, project: { ...c.project, ports: { ...c.project.ports, [action.layer]: action.value } } };
     case 'stack': return { ...c, preset: 'custom', stack: { ...c.stack, [action.field]: action.value } };
     case 'preset': {
       if (action.preset === null) return { ...c, preset: 'custom' };

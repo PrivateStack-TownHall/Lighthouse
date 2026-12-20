@@ -84,6 +84,7 @@ export function RulesSection({ config, dispatch, options, check, errors }) {
                     <Input aria-label={`${id} reason`} aria-invalid={reasonError ? true : undefined} value={r.reason ?? ''} onChange={(e) => dispatch({ type: 'rule', index: i, patch: { reason: e.target.value } })} placeholder="Reason (required to override a Fixed Rule)" />
                   )}
                 </div>
+                {r.overrides?.includes('FR-015') && <p className="mt-2 pl-14 text-xs text-muted-foreground">Tip: you can also assign custom ports directly in Project Information above (blank fields fall back to default FR-015).</p>}
                 {r.overrides?.includes('FR-017') && <p className="mt-2 pl-14 text-xs text-muted-foreground">Root folder names are set in Project Information: {config.project.type !== 'frontend' && <>backend (API) is {config.project.folders.api}</>}{config.project.type === 'web-app' && ' and '}{config.project.type !== 'api' && <>frontend (UI) is {config.project.folders.ui}</>}. Renaming these folders keeps their roles; override FR-017 only to change their internal structure.</p>}
                 {reasonError && <p className="mt-1 pl-14 text-xs text-destructive">{reasonError}</p>}
                 {hints(i).map((h, k) => (

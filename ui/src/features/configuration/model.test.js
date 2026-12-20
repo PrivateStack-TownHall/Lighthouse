@@ -97,6 +97,20 @@ describe('configuration model', () => {
     expect(general).toEqual(['Feature "x" is listed twice.']);
   });
 
+  test('direct project ports omit empty fields and survive save and restore', () => {
+    expect(sanitize(defaultConfig()).project).not.toHaveProperty('ports');
+    let c = reducer(defaultConfig(), { type: 'port', layer: 'api', value: ' 3400 ' });
+    c = reducer(c, { type: 'port', layer: 'ui', value: '5400' });
+    c = reducer(c, { type: 'port', layer: 'db', value: '2400' });
+    const saved = sanitize(c);
+    expect(saved.project.ports).toEqual({ api: '3400', ui: '5400', db: '2400' });
+    expect(hydrate(saved).project.ports).toEqual({ api: '3400', ui: '5400', db: '2400' });
+    const apiOnly = sanitize(reducer(c, { type: 'project', field: 'type', value: 'api' }));
+    expect(apiOnly.project.ports).toEqual({ api: '3400', db: '2400' });
+    const feOnly = sanitize(reducer(c, { type: 'project', field: 'type', value: 'frontend' }));
+    expect(feOnly.project.ports).toEqual({ ui: '5400' });
+  });
+
   test('hydrate preserves optional features while dropping UI-managed legacy fields', () => {
     const c = hydrate({ project: { name: 'x', features: [{ name: 'A' }], category: 3, nn: 2, version: '1.0.0' }, stack: { backend: 'nestjs', tools: ['axios'] } });
     expect(sanitize(c).project.features).toEqual([{ name: 'A' }]);

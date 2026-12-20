@@ -14,8 +14,8 @@ Lighthouse has an Express API and a React + Vite UI in JavaScript. The generator
 
 ## API modules
 - `modules/auth`: login, refresh (stateless JWT with `typ: "refresh"`, 7 days), me.
-- `modules/projects`: CRUD on `database/projects.json` (the UI autosaves one current project). With `AUTH_REQUIRED=true`: read ADMIN, STAFF, USER; write ADMIN, STAFF. Default: open (local tool).
-- `modules/generator`: `GET /api/options` (choices, tools, presets, Fixed Rules, outputs), `POST /api/compatibility-checks`, `POST /api/generations` (ADMIN, STAFF), `GET /api/generations`.
+- `modules/projects`: CRUD on `database/projects.json` (the UI autosaves one current project). With `AUTH_REQUIRED=true`: read ADMIN, MEMBER; write ADMIN. Default: open (local tool).
+- `modules/generator`: `GET /api/options` (choices, tools, presets, Fixed Rules, outputs), `POST /api/compatibility-checks`, `POST /api/generations` (ADMIN), `GET /api/generations`.
 - `observability`: shared application module; activity sources = projects + generations.
 
 ## UI features

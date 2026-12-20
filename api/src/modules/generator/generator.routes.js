@@ -4,8 +4,8 @@ import { authenticate, requireRoles } from '../../common/middlewares/auth.js';
 import { configBodySchema, generationIdSchema, listGenerationsSchema } from './generator.schema.js';
 import { createGeneratorController } from './generator.controller.js';
 
-const ANY = ['ADMIN', 'STAFF', 'USER'];
-const WRITE = ['ADMIN', 'STAFF'];
+const ANY = ['ADMIN', 'MEMBER'];
+const WRITE = ['ADMIN'];
 
 /** /api/options, /api/compatibility-checks, /api/generations */
 export function createGeneratorRouter({ service, secret, authRequired }) {

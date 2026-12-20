@@ -4,7 +4,7 @@ import { AppError } from '../common/contract/response.js';
 export const allowAll = () => 'ALLOW';
 
 /**
- * Standard rule: authenticated ADMIN or STAFF.
+ * Standard rule: authenticated ADMIN only.
  * `resolveRole` reads the role your auth middleware already put on the request (e.g. req.user?.role)
  * and returns null/undefined when the request is not authenticated.
  *

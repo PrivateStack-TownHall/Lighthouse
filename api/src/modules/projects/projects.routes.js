@@ -4,8 +4,8 @@ import { authenticate, requireRoles } from '../../common/middlewares/auth.js';
 import { createProjectSchema, listProjectsSchema, projectIdSchema, updateProjectSchema } from './projects.schema.js';
 import { createProjectsController } from './projects.controller.js';
 
-const READ = ['ADMIN', 'STAFF', 'USER'];
-const WRITE = ['ADMIN', 'STAFF'];
+const READ = ['ADMIN', 'MEMBER'];
+const WRITE = ['ADMIN'];
 
 export function createProjectsRouter({ service, secret, authRequired }) {
   const c = createProjectsController(service);

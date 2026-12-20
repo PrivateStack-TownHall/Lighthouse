@@ -16,7 +16,7 @@ export const FEED_LIMIT = 30;
  * })
  *
  * /monitoring and /activities disclose internals, so `access` is REQUIRED:
- *   access: allowRoles(['ADMIN', 'STAFF'], (req) => req.user?.role)   // see ./access.js
+ *   access: allowRoles(['ADMIN'], (req) => req.user?.role)   // see ./access.js
  *   access: allowAll                                                  // dev and tests only
  * /health, /version and /public stay open.
  */

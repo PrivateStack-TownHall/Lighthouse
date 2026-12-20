@@ -34,7 +34,7 @@ export async function createApp({ env, store, kitRoot, exportDir, authRequired =
     ...APP,
     checkDatabase: () => store.ping(),
     activitySources: [projects.activitySource, generator.activitySource],
-    access: allowRoles(['ADMIN', 'STAFF'], (req) => req.user?.role),
+    access: allowRoles(['ADMIN'], (req) => req.user?.role),
   }));
   app.use('/api/auth', createAuthRouter({ service: auth, secret }));
   app.use('/api/projects', createProjectsRouter({ service: projects, secret, authRequired }));

@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { AppError } from '../../common/contract/response.js';
 
-export const ROLES = ['ADMIN', 'STAFF', 'USER'];
+export const ROLES = ['ADMIN', 'MEMBER'];
 const ACCESS_SECONDS = 15 * 60;
 const REFRESH_SECONDS = 7 * 24 * 60 * 60;
 

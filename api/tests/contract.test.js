@@ -11,7 +11,7 @@ import { AppError, sendPaginated, sendCreated } from '../src/common/contract/res
 import { buildPagination, paginationQuerySchema, parseSort } from '../src/common/pagination/pagination.js';
 import { loadEnv, envSchema } from '../src/common/config/env.js';
 
-const STAFF = { 'x-test-role': 'STAFF' };
+const ADMIN = { 'x-test-role': 'ADMIN' };
 let server;
 let base;
 let dbUp = true;
@@ -26,7 +26,7 @@ before(async () => {
       name: 'Test App',
       type: 'TEST',
       version: '9.9.9',
-      access: allowRoles(['ADMIN', 'STAFF'], (req) => req.headers['x-test-role']),
+      access: allowRoles(['ADMIN'], (req) => req.headers['x-test-role']),
       checkDatabase: async () => {
         if (!dbUp) throw new Error('db down');
       },
@@ -88,7 +88,7 @@ test('health reports UP, then DOWN when the database is unreachable', async () =
 });
 
 test('monitoring exposes node, memory and database latency', async () => {
-  const body = await (await fetch(`${base}/api/monitoring`, { headers: STAFF })).json();
+  const body = await (await fetch(`${base}/api/monitoring`, { headers: ADMIN })).json();
   assert.ok(body.data.node.version.startsWith('v'));
   assert.equal(typeof body.data.memory.heapUsed, 'number');
   assert.equal(body.data.database.status, 'CONNECTED');
@@ -111,7 +111,7 @@ test('/api/version reports name, type and version', async () => {
 });
 
 test('activities merge all sources, newest first, tagged with the application', async () => {
-  const body = await (await fetch(`${base}/api/activities`, { headers: STAFF })).json();
+  const body = await (await fetch(`${base}/api/activities`, { headers: ADMIN })).json();
   assert.ok(isEnvelope(body));
   assert.deepEqual(body.data.map((a) => a.id), ['product-9', 'order-1']);
   assert.equal(body.data[0].application, 'Test App');
@@ -188,7 +188,7 @@ test('env schema rejects a short JWT secret', () => {
   assert.equal(ok.PORT, 3101);
 });
 
-test('monitoring and activities: 401 without a role, 403 for USER, 200 for STAFF', async () => {
+test('monitoring and activities: 401 without a role, 403 for MEMBER, 200 for ADMIN', async () => {
   for (const path of ['monitoring', 'activities']) {
     let res = await fetch(`${base}/api/${path}`);
     let body = await res.json();
@@ -196,12 +196,12 @@ test('monitoring and activities: 401 without a role, 403 for USER, 200 for STAFF
     assert.equal(body.error.code, 'UNAUTHORIZED');
     assert.ok(isEnvelope(body));
 
-    res = await fetch(`${base}/api/${path}`, { headers: { 'x-test-role': 'USER' } });
+    res = await fetch(`${base}/api/${path}`, { headers: { 'x-test-role': 'MEMBER' } });
     body = await res.json();
     assert.equal(res.status, 403);
     assert.equal(body.error.code, 'FORBIDDEN');
 
-    res = await fetch(`${base}/api/${path}`, { headers: STAFF });
+    res = await fetch(`${base}/api/${path}`, { headers: ADMIN });
     assert.equal(res.status, 200);
   }
 });

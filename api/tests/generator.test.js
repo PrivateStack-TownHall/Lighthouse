@@ -224,7 +224,203 @@ test('prompt-only exports carry their own references and revised FR-021', () => 
   assert.equal(result.files['PROJECT_CONTRACT.md'], undefined);
   assert.ok(result.files['docs/PROJECT_CONTRACT.md']);
   assert.match(result.files['PROMPTS/02-api-foundation.md'], /Create `api\/src\/common\//);
-  assert.match(result.files['PROMPTS/05-ui-foundation.md'], /Implement `ui\/src\/lib\/api-client/);
+  assert.match(result.files['PROMPTS/05-ui-foundation.md'], /Implement `ui\/src\/services\/api/);
   assert.match(result.files['docs/PROJECT_CONTRACT.md'], /FR-021.*acceptance criteria.*feature lists are optional/);
   assert.ok(result.files['PROMPTS/07-verification.md']);
+});
+
+test('all 20 stack combinations and all presets generate exact folders, uniform response contract, db scripts, and Neon/AI env', () => {
+  const orms = [
+    { orm: 'prisma', database: 'postgresql' },
+    { orm: 'sequelize', database: 'postgresql' },
+    { orm: 'mongoose', database: 'mongodb' },
+  ];
+  const backends = ['express', 'nestjs'];
+  const frontends = ['react-vite', 'nextjs'];
+
+  let baselineEnvelope = null;
+
+  const verifyBackend = (result, { backend, orm, database, language }) => {
+    const arch = result.files['ARCHITECTURE.md'];
+    const contract = result.files['PROJECT_CONTRACT.md'];
+    const scaffold = result.files['PROMPTS/01-scaffold.md'];
+    const master = result.files['MASTER_PROMPT.md'];
+
+    // 1. Uniform response contract across every backend/ORM combination
+    const envMatch = contract.match(/### 4\.1 Response envelope[\s\S]*?(?=\n### 4\.2)/);
+    assert.ok(envMatch, `${backend}+${orm}: missing 4.1 Response envelope`);
+    if (baselineEnvelope === null) baselineEnvelope = envMatch[0];
+    else assert.equal(envMatch[0], baselineEnvelope, `${backend}+${orm}: response contract diverged`);
+    assert.match(envMatch[0], /hasNextPage.*hasPrevPage/);
+    assert.match(envMatch[0], /Delete endpoints return HTTP `200`/);
+
+    // 2. Exact ORM folder layout (never falls back to ormMismatch note)
+    assert.doesNotMatch(arch, /adapt persistence placement/);
+    assert.match(arch, /constants\//);
+    if (orm === 'prisma') {
+      assert.match(arch, /├─ prisma\//);
+      assert.match(arch, /schema\.prisma/);
+    } else if (orm === 'sequelize') {
+      assert.match(arch, /├─ \.sequelizerc/);
+      assert.match(arch, /├─ config\//);
+      assert.match(arch, /config\.cjs/);
+      assert.match(arch, /├─ models\//);
+      assert.match(arch, /├─ migrations\//);
+      assert.match(arch, /├─ seeders\//);
+    } else if (orm === 'mongoose') {
+      assert.match(arch, /├─ schemas\//);
+      assert.match(arch, /\.schema\.(js|ts)/);
+      assert.match(arch, /├─ seeders\//);
+    }
+
+    // 3. Language-specific types/ folder on backend
+    if (language === 'typescript') assert.match(arch, /types\/index\.ts/);
+    else assert.doesNotMatch(arch, /types\/index\.ts/);
+
+    // 4. Mandatory db:* scripts and env (Neon PG 17 + AI placeholders)
+    for (const script of ['db:create', 'db:migrate', 'db:seed', 'db:setup', 'db:reset']) {
+      assert.ok(scaffold.includes(script), `${backend}+${orm}: missing ${script}`);
+    }
+    for (const aiVar of ['AI_ENABLED=', 'AI_PROVIDER=', 'GEMINI_API_KEY=', 'OPENAI_API_KEY=', 'ANTHROPIC_API_KEY=', 'OLLAMA_BASE_URL=']) {
+      assert.ok(master.includes(aiVar), `${backend}+${orm}: missing ${aiVar}`);
+    }
+    if (database === 'postgresql') {
+      assert.match(master, /DIRECT_URL=/);
+      assert.match(master, /SKIP_DB_CREATE=/);
+    } else {
+      assert.doesNotMatch(master, /DIRECT_URL=/);
+    }
+  };
+
+  const verifyFrontend = (result, { frontend, language }) => {
+    const arch = result.files['ARCHITECTURE.md'];
+    const ext = language === 'typescript' ? 'ts' : 'js';
+    assert.match(arch, new RegExp(`services\\/[\\s\\S]*api\\.${ext}`));
+    assert.doesNotMatch(arch, /lib\/api-client/);
+    assert.match(arch, /hooks\//);
+    assert.match(arch, /constants\//);
+    assert.match(arch, /styles\/tokens\.css/);
+    assert.match(arch, /├─ tests\//);
+    if (frontend === 'react-vite') {
+      assert.match(arch, /├─ routes\//);
+      assert.match(arch, /createBrowserRouter/);
+      assert.match(arch, /├─ pages\//);
+    } else {
+      assert.match(arch, /├─ app\//);
+      assert.doesNotMatch(arch, /├─ routes\//);
+      assert.doesNotMatch(arch, /├─ pages\//);
+      assert.doesNotMatch(arch, /├─ server\//);
+    }
+    if (language === 'typescript') assert.match(arch, /types\/index\.ts/);
+    else assert.doesNotMatch(arch, /types\/index\.(ts|js)/);
+  };
+
+  // 12 Full-stack combinations (+ JS & TS for Express)
+  for (const frontend of frontends) {
+    for (const backend of backends) {
+      for (const { orm, database } of orms) {
+        const languages = backend === 'nestjs' ? ['typescript'] : ['javascript', 'typescript'];
+        for (const language of languages) {
+          const req = {
+            ...config, preset: 'custom',
+            project: { ...config.project, type: 'web-app', category: 1, nn: 5 },
+            stack: { language, frontend, css: 'tailwindcss', backend, orm, database, tools: ['axios', 'tanstack-query'] },
+            outputs: OUTPUTS,
+          };
+          const res = generate(req, lib);
+          assert.equal(res.ok, true, `${frontend}+${backend}+${orm}+${language}: ${JSON.stringify(res.errors)}`);
+          verifyBackend(res, { backend, orm, database, language });
+          verifyFrontend(res, { frontend, language });
+          const uiFlag = frontend === 'nextjs' ? 'NEXT_PUBLIC_AI_ENABLED=false' : 'VITE_AI_ENABLED=false';
+          assert.ok(res.files['PROMPTS/01-scaffold.md'].includes(uiFlag), `${frontend}: missing ${uiFlag}`);
+        }
+      }
+    }
+  }
+
+  // 6 Backend-only combinations
+  for (const backend of backends) {
+    for (const { orm, database } of orms) {
+      const language = backend === 'nestjs' ? 'typescript' : 'javascript';
+      const req = {
+        ...config, preset: 'custom',
+        project: { ...config.project, type: 'api', category: 2, nn: 6 },
+        stack: { language, frontend: null, css: null, backend, orm, database, tools: [] },
+        outputs: OUTPUTS,
+      };
+      const res = generate(req, lib);
+      assert.equal(res.ok, true, `api:${backend}+${orm}: ${JSON.stringify(res.errors)}`);
+      verifyBackend(res, { backend, orm, database, language });
+    }
+  }
+
+  // 2 Frontend-only combinations (both JS and TS)
+  for (const frontend of frontends) {
+    for (const language of ['javascript', 'typescript']) {
+      const req = {
+        ...config, preset: 'custom',
+        project: { ...config.project, type: 'frontend', category: undefined, nn: undefined },
+        stack: { language, frontend, css: 'tailwindcss', backend: null, orm: null, database: null, tools: ['axios'] },
+        outputs: OUTPUTS,
+      };
+      const res = generate(req, lib);
+      assert.equal(res.ok, true, `fe:${frontend}+${language}: ${JSON.stringify(res.errors)}`);
+      verifyFrontend(res, { frontend, language });
+      assert.doesNotMatch(Object.values(res.files).join('\n'), /GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY/);
+    }
+  }
+
+  // All presets generate cleanly with no preset mismatch warning
+  assert.ok(Object.keys(lib.presets).length >= 9, 'expected at least 9 presets');
+  for (const preset of Object.values(lib.presets)) {
+    const isApi = preset.stack.frontend === null;
+    const req = {
+      ...config, preset: preset.id,
+      project: { ...config.project, type: isApi ? 'api' : 'web-app', category: isApi ? 2 : 1, nn: 9 },
+      stack: preset.stack,
+      outputs: OUTPUTS,
+    };
+    const res = generate(req, lib);
+    assert.equal(res.ok, true, `preset ${preset.id}: ${JSON.stringify(res.errors)}`);
+    assert.ok(!res.problems.some((x) => x.message.includes('differs from preset')), `preset ${preset.id} mismatch`);
+  }
+});
+
+test('roles use ADMIN and MEMBER only, monitoring is ADMIN-only, project.ports overrides or falls back, and DoD stays concise', () => {
+  const withPorts = generate({
+    ...config, preset: 'custom',
+    project: { ...config.project, category: undefined, nn: undefined, ports: { api: '3400', ui: '5400', db: '2400' } },
+    outputs: OUTPUTS,
+  }, lib);
+  assert.equal(withPorts.ok, true, JSON.stringify(withPorts.errors));
+  assert.match(withPorts.files['PROJECT_CONTRACT.md'], /API 3400 · UI 5400 · DB 2400/);
+  assert.match(withPorts.files['MASTER_PROMPT.md'], /PORT=3400/);
+  assert.match(withPorts.files['MASTER_PROMPT.md'], /localhost:2400/);
+  assert.match(withPorts.files['docs/PORTS.md'], /Assigned in Project Information/);
+  assert.match(withPorts.files['PROJECT_CONTRACT.md'], /\| Observability \| GET \| `\/api\/monitoring` \| ADMIN \|/);
+  assert.match(withPorts.files['PROJECT_CONTRACT.md'], /Roles: `ADMIN`, `MEMBER`/);
+  assert.doesNotMatch(withPorts.files['PROJECT_CONTRACT.md'], /\bSTAFF\b/);
+  assert.doesNotMatch(withPorts.files['PROMPTS/04-auth.md'], /\bSTAFF\b|\bUSER\b/);
+  assert.match(withPorts.files['PROMPTS/04-auth.md'], /403 for MEMBER and 200 for ADMIN/);
+  assert.match(withPorts.files['docs/DEFINITION_OF_DONE.md'], /## Project-specific Definition of Done/);
+
+  // Leaving project.ports empty falls back cleanly to default FR-015 scheme (3CNN / 5CNN / 2CNN)
+  const fallback = generate({
+    ...config, preset: 'custom',
+    project: { ...config.project, category: undefined, nn: undefined, ports: { api: '', ui: '', db: '' } },
+    outputs: OUTPUTS,
+  }, lib);
+  assert.equal(fallback.ok, true, JSON.stringify(fallback.errors));
+  assert.match(fallback.files['PROJECT_CONTRACT.md'], /API 3CNN · UI 5CNN · DB 2CNN/);
+
+  // Invalid or duplicate project.ports are rejected cleanly
+  for (const ports of [{ api: '99999' }, { api: '3400', ui: '3400' }, { api: 'abc' }]) {
+    const bad = generate({ ...config, preset: 'custom', project: { ...config.project, ports } }, lib);
+    assert.equal(bad.ok, false, JSON.stringify(ports));
+  }
+  const staffRole = generate({
+    ...config,
+    project: { ...config.project, features: [{ name: 'Reports', resource: 'reports', description: 'Reports', access: { read: ['STAFF'] } }] },
+  }, lib);
+  assert.equal(staffRole.ok, false);
 });

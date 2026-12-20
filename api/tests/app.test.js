@@ -25,10 +25,10 @@ before(async () => {
   store = createJsonStore(dir);
   const { app, services } = await createApp({ env, store, kitRoot: join(apiRoot, 'kit'), exportDir, authRequired: true });
   await services.auth.ensureUser({ email: 'admin@test.local', password: 'admin-password', name: 'Admin Test', role: 'ADMIN' });
-  await services.auth.ensureUser({ email: 'user@test.local', password: 'user-password', name: 'User Test', role: 'USER' });
+  await services.auth.ensureUser({ email: 'member@test.local', password: 'member-password', name: 'Member Test', role: 'MEMBER' });
   server = app.listen(0); base = `http://127.0.0.1:${server.address().port}/api`;
   tokens.admin = (await call('POST', '/auth/login', { body: { email: 'admin@test.local', password: 'admin-password' } })).body.data;
-  tokens.user = (await call('POST', '/auth/login', { body: { email: 'user@test.local', password: 'user-password' } })).body.data;
+  tokens.user = (await call('POST', '/auth/login', { body: { email: 'member@test.local', password: 'member-password' } })).body.data;
 });
 after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
 
@@ -77,7 +77,7 @@ test('compatibility check: supported for the documented combination, errors for 
   assert.equal(bad.body.data.ok, false); assert.ok(bad.body.data.errors.length > 3);
 });
 
-test('generate: ADMIN gets the files and a history row; USER is 403; invalid is 422', async () => {
+test('generate: ADMIN gets the files and a history row; MEMBER is 403; invalid is 422', async () => {
   const r = await call('POST', '/generations', { token: tokens.admin.accessToken, body: { config: example } });
   assert.equal(r.status, 201);
   assert.ok(r.body.data.files.some((f) => f.path === 'PROJECT_CONTRACT.md'));
@@ -131,7 +131,7 @@ test('projects CRUD with pagination, 404 and roles; rows stored snake_case', asy
   assert.equal(gone.status, 404); assert.equal(gone.body.error.code, 'NOT_FOUND');
 });
 
-test('activities merge projects and generations for STAFF/ADMIN', async () => {
+test('activities merge projects and generations for ADMIN', async () => {
   const r = await call('GET', '/activities', { token: tokens.admin.accessToken });
   assert.ok(r.body.data.some((a) => a.type === 'CONTRACT_GENERATED'));
 });

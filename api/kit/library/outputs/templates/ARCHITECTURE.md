@@ -39,7 +39,7 @@
 ## {{arch.n.places}}. Same job, same place
 {{arch.places}}
 
-## {{arch.n.helpers}}. `common/` vs `helpers/`
+## {{arch.n.helpers}}. `common/` vs `helpers/` vs `constants/`
 {{arch.helpers}}
 
 ## {{arch.n.unverified}}. Unverified

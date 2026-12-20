@@ -1,0 +1,6 @@
+{
+  "id": "express-sequelize-next",
+  "name": "Express + Sequelize + Next.js",
+  "description": "Express API with Sequelize (root sequelize-cli init), Neon PostgreSQL 17 and Next.js App Router.",
+  "stack": { "language": "javascript", "frontend": "nextjs", "css": "tailwindcss", "backend": "express", "orm": "sequelize", "database": "postgresql", "tools": ["axios"] }
+}

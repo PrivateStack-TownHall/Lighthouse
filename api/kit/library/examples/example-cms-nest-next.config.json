@@ -15,17 +15,17 @@
       {
         "name": "Categories",
         "resource": "categories",
-        "description": "Staff create, rename and remove the categories that group articles."
+        "description": "Admins create, rename and remove the categories that group articles."
       },
       {
         "name": "Articles",
         "resource": "articles",
-        "description": "Staff write articles with a title, slug, body and category, save them as draft, publish and archive them."
+        "description": "Admins write articles with a title, slug, body and category, save them as draft, publish and archive them."
       },
       {
         "name": "Pages",
         "resource": "pages",
-        "description": "Staff edit static pages such as About and Contact, each with a title, slug and body."
+        "description": "Admins edit static pages such as About and Contact, each with a title, slug and body."
       }
     ],
     "parkingLot": [

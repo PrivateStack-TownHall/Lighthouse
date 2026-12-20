@@ -1,0 +1,6 @@
+{
+  "id": "express-prisma-vite",
+  "name": "Express + Prisma + React (Vite)",
+  "description": "TypeScript with Express, Prisma, Neon PostgreSQL 17 and React + Vite.",
+  "stack": { "language": "typescript", "frontend": "react-vite", "css": "tailwindcss", "backend": "express", "orm": "prisma", "database": "postgresql", "tools": ["axios", "tanstack-query"] }
+}

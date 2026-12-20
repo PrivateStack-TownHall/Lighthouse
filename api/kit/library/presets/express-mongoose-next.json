@@ -1,0 +1,6 @@
+{
+  "id": "express-mongoose-next",
+  "name": "Express + Mongoose + Next.js",
+  "description": "Express API with Mongoose (src/schemas/), MongoDB and Next.js App Router.",
+  "stack": { "language": "javascript", "frontend": "nextjs", "css": "tailwindcss", "backend": "express", "orm": "mongoose", "database": "mongodb", "tools": ["axios"] }
+}

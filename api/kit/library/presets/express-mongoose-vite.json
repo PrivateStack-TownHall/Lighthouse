@@ -1,0 +1,6 @@
+{
+  "id": "express-mongoose-vite",
+  "name": "Express + Mongoose + React (Vite)",
+  "description": "Express API with Mongoose (src/schemas/), MongoDB and React + Vite.",
+  "stack": { "language": "javascript", "frontend": "react-vite", "css": "tailwindcss", "backend": "express", "orm": "mongoose", "database": "mongodb", "tools": ["axios"] }
+}

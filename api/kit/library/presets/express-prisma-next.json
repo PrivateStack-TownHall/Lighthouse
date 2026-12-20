@@ -1,0 +1,6 @@
+{
+  "id": "express-prisma-next",
+  "name": "Express + Prisma + Next.js",
+  "description": "TypeScript with Express, Prisma, Neon PostgreSQL 17 and Next.js App Router.",
+  "stack": { "language": "typescript", "frontend": "nextjs", "css": "tailwindcss", "backend": "express", "orm": "prisma", "database": "postgresql", "tools": ["axios", "tanstack-query"] }
+}

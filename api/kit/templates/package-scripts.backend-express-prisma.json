@@ -1,0 +1,22 @@
+{
+  "scripts": {
+    "dev": "prisma generate && nodemon src/server.js",
+    "build": "prisma generate && node scripts/check-source.js",
+    "start": "node src/server.js",
+    "typecheck": "prisma generate && node scripts/check-source.js",
+    "lint": "eslint src tests",
+    "test": "prisma generate && node --test \"tests/*.test.js\"",
+    "test:watch": "node --test --watch \"tests/*.test.js\"",
+    "db:create": "node scripts/db-create.mjs",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force",
+    "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed",
+    "db:studio": "prisma studio",
+    "postinstall": "prisma generate",
+    "docker:up": "docker compose --env-file .env.docker --profile db --profile api up -d",
+    "docker:down": "docker compose --env-file .env.docker down"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "scripts": {
+    "dev": "nest start --watch",
+    "start:dev": "npm run dev",
+    "build": "nest build",
+    "start": "node dist/main",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint \"{src,test}/**/*.ts\"",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --coverage",
+    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "db:create": "node scripts/db-create.mjs",
+    "db:migrate": "sequelize-cli db:migrate",
+    "db:migrate:deploy": "sequelize-cli db:migrate",
+    "db:migrate:undo": "sequelize-cli db:migrate:undo",
+    "db:seed": "sequelize-cli db:seed:all",
+    "db:seed:undo": "sequelize-cli db:seed:undo:all",
+    "db:reset": "sequelize-cli db:migrate:undo:all && npm run db:migrate && npm run db:seed",
+    "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed",
+    "docker:up": "docker compose --env-file .env.docker --profile db --profile api up -d",
+    "docker:down": "docker compose --env-file .env.docker down"
+  }
+}

@@ -25,7 +25,7 @@ ObservabilityModule.register({
   },
   appInfo: { name: 'Example App', type: 'EXAMPLE', version: '1.0.0' }, // or APP_NAME / APP_TYPE / APP_VERSION
   activitySources: [ProductActivitySource, OrderActivitySource],
-  access: allowRoles(['ADMIN', 'STAFF'], (req) => req.user?.role), // required; ALLOW_ALL only in dev/tests
+  access: allowRoles(['ADMIN'], (req) => req.user?.role), // required; ALLOW_ALL only in dev/tests
 });
 ```
 
@@ -36,7 +36,7 @@ app.use('/api', createObservabilityRouter({
   name: 'Example App', type: 'EXAMPLE', version: '1.0.0',
   checkDatabase: async () => { await sequelize.authenticate(); },
   activitySources: [orderActivitySource],
-  access: allowRoles(['ADMIN', 'STAFF'], (req) => req.user?.role), // required; allowAll only in dev/tests
+  access: allowRoles(['ADMIN'], (req) => req.user?.role), // required; allowAll only in dev/tests
 }));
 ```
 
@@ -108,9 +108,9 @@ Keep this base so a dashboard can read every app the same way, and put your coun
 | Route | Access |
 |---|---|
 | `/api/health`, `/api/version`, `/api/public` | Open |
-| `/api/monitoring`, `/api/activities` | Token with role `ADMIN` or `STAFF`. 401 `UNAUTHORIZED` without a token, 403 `FORBIDDEN` for `USER`. |
+| `/api/monitoring`, `/api/activities` | Token with role `ADMIN`. 401 `UNAUTHORIZED` without a token, 403 `FORBIDDEN` for `MEMBER`. |
 | `/api/public/<resource>` | Open, but **no personal data** (below) |
 
-- The implementation must enforce this: `access` is a **required** option of `ObservabilityModule.register` / `createObservabilityRouter`. Pass `allowRoles(['ADMIN','STAFF'], (req) => req.user?.role)`; your own auth guard or middleware must run first and set `req.user`. `ALLOW_ALL` / `allowAll` exist for development and tests only.
+- The implementation must enforce this: `access` is a **required** option of `ObservabilityModule.register` / `createObservabilityRouter`. Pass `allowRoles(['ADMIN'], (req) => req.user?.role)`; your own auth guard or middleware must run first and set `req.user`. `ALLOW_ALL` / `allowAll` exist for development and tests only.
 - Why: in the reference implementation, public order and payment routes exposed customer names and emails, while `/monitoring` and `/activities` were open.
 - Public resources (`public/<resource>`) are written per app and must be implemented only when requested. When you write them: return an allow-list DTO (never the raw row), drop email and phone, and mask names with `maskName` (`Budi Santoso` -> `Budi S.`; in `helpers/`). Add a test that the response contains no `email` key.

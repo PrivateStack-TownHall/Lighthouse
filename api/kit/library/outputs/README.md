@@ -56,4 +56,4 @@ For a concrete FR-015 port override, put `API: 3200`, `DB: 2200` and, when appli
 | Custom Rule matching `core/rule-hints.json` | warning: reword it or declare `overrides` |
 | Custom Rule overriding a Fixed Rule without `reason` | stop |
 
-Defaults that are generator decisions (review them): feature access `read: ADMIN, STAFF, USER`, `write: ADMIN, STAFF`; update uses `PATCH`; delete answers `data: null`.
+Defaults that are generator decisions (review them): feature access `read: ADMIN, MEMBER`, `write: ADMIN`; update uses `PATCH`; delete answers `data: null`.

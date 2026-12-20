@@ -1,21 +1,20 @@
 # Definition of Done
 
-This is a source template for generated projects, not Lighthouse's own completion checklist. The generator combines its applicable sections with the selected project's purpose, rules and verification criteria to create `docs/DEFINITION_OF_DONE.md` inside the exported package.
-
-Completion is measured against the project purpose, agreed scope and evidence below. A feature list is optional; there is no required feature count or release-stage freeze.
+Each application has different business requirements, so this document intentionally stays concise: it provides only the shared technical baseline and leaves room for each project to define its own Definition of Done before implementation.
 
 ## Before implementation
-- Record the purpose, intended users, scope and exclusions from the project description and custom rules.
-- Turn the requested outcomes into observable acceptance criteria. Ask only when an unresolved decision changes behavior, data, access or scope.
-- Record applicable integration contracts, environment requirements and local ports.
+- Define this project's own acceptance criteria based on its purpose, users, and scope (a feature list is optional).
+- Agree on any domain-specific verification checks needed for this application.
 
-## Done checklist
-- [ ] The agreed outcomes work end to end; each acceptance criterion has a recorded result.
-- [ ] Applicable input validation, error handling and access restrictions work, including negative paths.
-- [ ] Changes have appropriate regression coverage; no fake responses or unfinished placeholders are presented as complete.
-- [ ] Applicable build, typecheck, lint and test commands pass; exact commands and results are recorded.
-- [ ] Setup, configuration and relevant implementation decisions are documented and reproducible.
-- [ ] Unverified assumptions, skipped checks and remaining blockers are disclosed.
+## Shared technical baseline
+- [ ] Project-specific acceptance criteria defined below work end to end with recorded results.
+- [ ] Build, typecheck, lint, and automated tests pass.
+- [ ] API responses, error handling, and role checks (`ADMIN` / `MEMBER`) match the contract without fake placeholders.
+- [ ] Setup and environment configuration are documented and reproducible.
+
+## Project-specific Definition of Done
+Add criteria tailored to this application before implementation:
+- [ ] *(Define application-specific business, UX, integration, or performance criteria here.)*
 
 ## Evidence and scope changes
-Record each criterion, its verification command or manual procedure, the result and any remaining blocker. Start every checkbox unchecked; generated documentation is not evidence of implementation. Mark a criterion not applicable only with a reason. Document scope changes and update affected acceptance criteria before implementing them; no mandatory release labels or future-version buckets apply.
+Record the verification command or manual check, result, and any remaining blocker. Keep checkboxes unchecked until actually verified.

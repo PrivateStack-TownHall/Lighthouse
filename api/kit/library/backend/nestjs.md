@@ -3,7 +3,7 @@ id: nestjs
 name: NestJS
 category: backend
 status: partial
-verified_on: 2026-11-23
+verified_on: 2026-12-19
 versions:
   npm_latest: "@nestjs/core 12.6.0, @nestjs/cli 12.0.15, @nestjs/swagger 12.1.2"
   recommended: "12.x"
@@ -41,17 +41,18 @@ Option `--type esm|cjs`: ESM uses Vitest, CommonJS uses Jest [V]. Choose the mod
 `npm i @nestjs/swagger zod`. ORM: follow the selected ORM section in `docs/STACK.md`.
 
 ## 6. Folder structure
-`docs/ARCHITECTURE.md`: `src/common/*`, `src/observability/`, `src/modules/<feature>/`, `test/`.
+`docs/ARCHITECTURE.md`: `scripts/db-create.mjs`, `src/main.ts`, `src/setup-app.ts`, `src/common/*`, `src/constants/`, `src/observability/`, `src/helpers/`, `src/modules/<feature>/`, `src/types/`, `test/`, plus the selected ORM persistence layout.
 
 ## 7. package.json scripts
-The scaffold ships `start`, `start:dev`, `lint` (oxlint) and `format` (Prettier) [V]; configure `lint` with ESLint and add a `dev` alias to the scaffold watch command; preserve working build/start/test commands.
+The scaffold ships `start`, `start:dev`, `lint` (oxlint) and `format` (Prettier) [V]; configure `lint` with ESLint, add a `dev` alias to the scaffold watch command, preserve working build/start/test commands, and include mandatory `db:create`, `db:migrate`, `db:seed`, `db:setup`, and `db:reset` scripts for the selected ORM.
 
 ## 8. Config files
-`.env` validated at boot by `common/config/env.ts` (Zod). Register request-id middleware, the global response interceptor, exception filter, `/api` prefix and Swagger during bootstrap.
+Commit `.env.example` (with Neon PG 17 `DATABASE_URL` + `DIRECT_URL` or Mongo `DATABASE_URL`, plus AI provider placeholders). Support `.env`, `.env.development`, `.env.local`, `.env.test`, `.env.staging`, and `.env.production` (all gitignored). Validate at boot by `src/common/config/env.ts` (Zod). Register request-id middleware, the global response interceptor, exception filter, `/api` prefix and Swagger in `src/setup-app.ts`.
 
 ## 9. Rules (MUST / MUST NOT)
 - MUST scaffold with `nest new`.
-- MUST register `ResponseInterceptor`, `HttpExceptionFilter` and `requestIdMiddleware` globally.
+- MUST register `ResponseInterceptor`, `HttpExceptionFilter` and `requestIdMiddleware` globally (never spread raw response objects at top level in `ResponseInterceptor`).
+- MUST keep all feature modules inside `src/modules/<feature>/` (never directly under `src/`) and shared static constants in `src/constants/`.
 - MUST validate input with `ZodValidationPipe` (Zod everywhere).
 - MUST have services return raw values; NOT `{ data }`; list endpoints return `new Paginated(items, meta)`; not found throws `NotFoundException`.
 - MUST write `@ApiProperty({ type })` with an explicit type.
@@ -62,7 +63,7 @@ The scaffold ships `start`, `start:dev`, `lint` (oxlint) and `format` (Prettier)
 - Swagger `createDocument` fails under esbuild/tsx when `@ApiProperty` has no explicit `type` [T].
 
 ## 11. Prompt fragment
-> Scaffold with `nest new`. Follow `docs/ARCHITECTURE.md`. Controllers parse input and call services; services return raw values. Validate with ZodValidationPipe. Register the global interceptor, filter and requestId middleware. Document every endpoint with the envelope decorators. Node >= 22.12 (and >= 22.22.3 for the Nest CLI generators).
+> Scaffold with `nest new`. Follow `docs/ARCHITECTURE.md` (`src/common`, `src/constants`, `src/modules/<feature>`, `src/observability`, `src/helpers`, `src/types`, and the selected ORM persistence layout). Controllers parse input and call services; services return raw values. Validate with ZodValidationPipe. Register the global interceptor, filter and requestId middleware. Include `db:create`, `db:migrate`, `db:seed`, `db:setup`, and `db:reset` scripts. Node >= 22.12 (and >= 22.22.3 for the Nest CLI generators).
 
 ## 12. Verification
 | Claim | Mark | Evidence |
